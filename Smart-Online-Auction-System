@@ -1,0 +1,268 @@
+#include <iostream>
+#include <queue>
+#include <unordered_map>
+#include <vector>
+#include <algorithm>
+using namespace std;
+
+// ---------------- USER SYSTEM ----------------
+unordered_map<string, int> users; // user -> total bids
+
+// ---------------- BID STRUCT ----------------
+struct Bid {
+    string user;
+    int amount;
+
+    bool operator<(const Bid &other) const {
+        return amount < other.amount;
+    }
+};
+
+// ---------------- LINKED LIST ----------------
+struct Node {
+    string user;
+    int amount;
+    Node* next;
+
+    Node(string u, int a) {
+        user = u;
+        amount = a;
+        next = NULL;
+    }
+};
+
+// ---------------- AUCTION CLASS ----------------
+class Auction {
+private:
+    string itemName;
+    priority_queue<Bid> maxHeap;
+    unordered_map<string, int> autoLimit;
+    Node* head;
+    int currentTime, endTime;
+
+public:
+    Auction(string name, int duration) {
+        itemName = name;
+        head = NULL;
+        currentTime = 0;
+        endTime = duration;
+    }
+
+    void registerUser(string user) {
+        if (users.find(user) == users.end()) {
+            users[user] = 0;
+            cout << "✅ User registered: " << user << endl;
+        }
+    }
+
+    void setAutoBid(string user, int maxAmount) {
+        autoLimit[user] = maxAmount;
+        cout << "🤖 Auto-bid set for " << user << endl;
+    }
+
+    void addHistory(string user, int amount) {
+        Node* newNode = new Node(user, amount);
+        newNode->next = head;
+        head = newNode;
+    }
+
+    void showHistory() {
+        cout << "\n📜 Bid History:\n";
+        Node* temp = head;
+        while (temp) {
+            cout << temp->user << " -> " << temp->amount << endl;
+            temp = temp->next;
+        }
+    }
+
+    void handleAutoBid() {
+        if (maxHeap.size() < 2) return;
+
+        Bid top1 = maxHeap.top(); maxHeap.pop();
+        Bid top2 = maxHeap.top();
+
+        if (autoLimit[top2.user] > top1.amount) {
+            int newBid = top1.amount + 50;
+
+            if (newBid <= autoLimit[top2.user]) {
+                cout << "🤖 " << top2.user << " auto-bids: " << newBid << endl;
+                maxHeap.push({top2.user, newBid});
+                addHistory(top2.user, newBid);
+                users[top2.user] += newBid;
+            }
+        }
+
+        maxHeap.push(top1);
+    }
+
+    void placeBid(string user, int amount) {
+        registerUser(user);
+
+        if (currentTime >= endTime) {
+            cout << "❌ Auction ended!\n";
+            return;
+        }
+
+        maxHeap.push({user, amount});
+        addHistory(user, amount);
+        users[user] += amount;
+
+        cout << "💰 " << user << " placed bid: " << amount << endl;
+
+        // Sniping protection
+        if (endTime - currentTime <= 10) {
+            endTime += 10;
+            cout << "⚠ Sniping detected! Time extended!\n";
+        }
+
+        handleAutoBid();
+    }
+
+    void showHighest() {
+        if (maxHeap.empty()) {
+            cout << "No bids yet.\n";
+            return;
+        }
+
+        cout << "🏆 Highest Bid: "
+             << maxHeap.top().user << " -> "
+             << maxHeap.top().amount << endl;
+    }
+
+    void declareWinner() {
+        if (maxHeap.empty()) {
+            cout << "No bids.\n";
+            return;
+        }
+
+        Bid win = maxHeap.top();
+        cout << "\n🎉 Winner of " << itemName << ": "
+             << win.user << " with " << win.amount << endl;
+    }
+};
+
+// ---------------- SYSTEM ----------------
+class AuctionSystem {
+private:
+    unordered_map<int, Auction*> auctions;
+
+public:
+    void createAuction(int id, string name, int duration) {
+        auctions[id] = new Auction(name, duration);
+        cout << "📦 Auction created: " << name
+             << " (ID: " << id << ")\n";
+    }
+
+    Auction* getAuction(int id) {
+        if (auctions.find(id) != auctions.end())
+            return auctions[id];
+        return NULL;
+    }
+
+    void showAuctions() {
+        cout << "\n📦 Available Auctions:\n";
+        for (auto &a : auctions) {
+            cout << "ID: " << a.first << endl;
+        }
+    }
+
+    void showLeaderboard() {
+        vector<pair<string,int>> v(users.begin(), users.end());
+        sort(v.begin(), v.end(), [](auto &a, auto &b){
+            return a.second > b.second;
+        });
+
+        cout << "\n⭐ Leaderboard (Top Bidders):\n";
+        for (auto &u : v) {
+            cout << u.first << " -> " << u.second << endl;
+        }
+    }
+};
+
+// ---------------- MAIN ----------------
+int main() {
+    AuctionSystem system;
+    int choice, id = 1;
+
+    while (true) {
+        cout << "\n===== SMART AUCTION SYSTEM =====\n";
+        cout << "1. Create Auction\n";
+        cout << "2. Place Bid\n";
+        cout << "3. Set Auto Bid\n";
+        cout << "4. Show Highest Bid\n";
+        cout << "5. Show History\n";
+        cout << "6. End Auction\n";
+        cout << "7. Show Auctions\n";
+        cout << "8. Leaderboard\n";
+        cout << "9. Exit\n";
+        cout << "Enter choice: ";
+        cin >> choice;
+
+        int aid, amount, duration;
+        string name, user;
+
+        switch (choice) {
+        case 1:
+            cout << "Item: ";
+            cin >> name;
+            cout << "Duration: ";
+            cin >> duration;
+            system.createAuction(id++, name, duration);
+            break;
+
+        case 2:
+            cout << "Auction ID: ";
+            cin >> aid;
+            cout << "User: ";
+            cin >> user;
+            cout << "Amount: ";
+            cin >> amount;
+
+            if (system.getAuction(aid))
+                system.getAuction(aid)->placeBid(user, amount);
+            else
+                cout << "❌ Invalid ID\n";
+            break;
+
+        case 3:
+            cout << "Auction ID: ";
+            cin >> aid;
+            cout << "User: ";
+            cin >> user;
+            cout << "Max Amount: ";
+            cin >> amount;
+
+            if (system.getAuction(aid))
+                system.getAuction(aid)->setAutoBid(user, amount);
+            else
+                cout << "❌ Invalid ID\n";
+            break;
+
+        case 4:
+            cin >> aid;
+            system.getAuction(aid)->showHighest();
+            break;
+
+        case 5:
+            cin >> aid;
+            system.getAuction(aid)->showHistory();
+            break;
+
+        case 6:
+            cin >> aid;
+            system.getAuction(aid)->declareWinner();
+            break;
+
+        case 7:
+            system.showAuctions();
+            break;
+
+        case 8:
+            system.showLeaderboard();
+            break;
+
+        case 9:
+            return 0;
+        }
+    }
+}
